@@ -91,9 +91,29 @@ SJString *sj_string_new_int32(int32_t i)
 
 SJString *sj_string_new_float(float f)
 {
-    static char buffer[128];
+    char buffer[32], *exponent;
     if (f == 0)f = 0;//to prevent negative zero from being written
-    sprintf(buffer,"%f",f);
+    // Integer getters read only the decimal prefix, so keep exact integers in full.
+    if (f >= INT32_MIN && (double)f <= UINT32_MAX && f == (int64_t)f)
+    {
+        snprintf(buffer,sizeof(buffer),"%.0f",f);
+        return sj_string_new_text(buffer,1);
+    }
+    snprintf(buffer,sizeof(buffer),"%g",f);
+    // Use enough digits to round-trip a float when six are insufficient.
+    if ((float)atof(buffer) != f)
+        snprintf(buffer,sizeof(buffer),"%.9g",f);
+    exponent = strstr(buffer,"e-");
+    if (exponent)
+    {
+        // Write 1.2e-5 as 0.12e-4 so the same getters see zero.
+        char small[64];
+        char *digits = buffer + (f < 0);
+        *exponent = '\0';
+        snprintf(small,sizeof(small),"%s0.%c%se%d",f < 0 ? "-" : "",
+                 digits[0],digits[1] ? digits + 2 : "",atoi(exponent+1)+1);
+        return sj_string_new_text(small,1);
+    }
     return sj_string_new_text(buffer,1);
 }
 
